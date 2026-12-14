@@ -4251,6 +4251,8 @@ void main() {
           col = mix(col, high, smoothstep(110.0, 320.0, vM));
           // "עצים": גרעיניות על המדרונות
           float trees = noise(vW.xz*42.0) * noise(vW.xz*9.0);
+          float tFade = clamp(1.0 - length(fwidth(vW.xz*42.0))*0.7, 0.0, 1.0);
+          trees = mix(0.22, trees, tFade);
           col *= 0.82 + 0.35*trees*smoothstep(60.0, 260.0, vM);
           // אור שמש שוקעת ותאורת שמיים
           float diff = max(dot(n, uSun), 0.0);
@@ -4262,7 +4264,9 @@ void main() {
           float k = vM/50.0; float f = abs(fract(k-0.5)-0.5)/fwidth(k);
           float line = 1.0 - min(f, 1.0);
           float major = 1.0 - min(abs(fract(vM/250.0-0.5)-0.5)/fwidth(vM/250.0), 1.0);
-          lit = mix(lit, vec3(1.0,0.80,0.45), line*0.22*smoothstep(5.0,20.0,vM) + major*0.35*smoothstep(5.0,20.0,vM));
+          float dense = clamp(1.0 - fwidth(k)*2.5, 0.0, 1.0);
+          float denseM = clamp(1.0 - fwidth(vM/250.0)*2.5, 0.0, 1.0);
+          lit = mix(lit, vec3(1.0,0.80,0.45), (line*0.22*dense + major*0.35*denseM)*smoothstep(5.0,20.0,vM));
           // חוף: פס חול בהיר
           lit = mix(lit, vec3(0.72,0.56,0.38), (1.0-smoothstep(0.0, 2.5, vM))*0.3);
           // אובך לפי מרחק + שוליים שנעלמים בערפל
@@ -4288,14 +4292,26 @@ void main() {
         }
         void main(){
           vec2 p = vW.xz;
-          float t = uTime*0.25;
-          float nx = noise(p*3.0 + vec2(t, t*0.6)) + 0.5*noise(p*9.0 - vec2(t*1.3, t)) - 0.75;
-          float nz = noise(p*3.2 - vec2(t*0.7, t)) + 0.5*noise(p*8.0 + vec2(t, t*1.1)) - 0.75;
-          vec3 n = normalize(vec3(nx*0.16, 1.0, nz*0.16));
+          float t = uTime*0.08;
+          float dist0 = length(vW - cameraPosition);
+          // רחוק מהמצלמה הגלים נעלמים בהדרגה, כדי שלא ירצדו
+          float calm = (1.0 - smoothstep(3.0, 26.0, dist0)) / (1.0 + length(fwidth(p))*6.0);
+          float nx = noise(p*1.6 + vec2(t, t*0.6)) - 0.5;
+          float nz = noise(p*1.7 - vec2(t*0.7, t)) - 0.5;
+          vec3 n = normalize(vec3(nx*0.10*calm, 1.0, nz*0.10*calm));
           vec3 v = normalize(cameraPosition - vW);
           vec3 r = reflect(-v, n);
-          float spec = pow(max(dot(r, uSun), 0.0), 220.0) * 7.0;
-          float glow = pow(max(dot(r, uSun), 0.0), 40.0);
+          // שביל השמש על המים: פס צר מהאופק אל המצלמה, עם פסי אדוות רחבים ואיטיים (בלי ניצוצות)
+          vec3 dv = normalize(vW - cameraPosition);
+          float az = dot(normalize(dv.xz + 1e-5), normalize(uSun.xz + 1e-5));
+          float lat = sqrt(max(1.0 - az*az, 0.0));
+          float width = mix(0.05, 0.16, 1.0 - smoothstep(2.0, 30.0, dist0));
+          float path = exp(-pow(lat / width, 2.0)) * step(0.0, az);
+          float bandF = dist0 * 2.2;
+          float bands = noise(vec2(bandF - uTime*0.35, lat*10.0));
+          bands = mix(0.62, 0.35 + 0.9*bands, clamp(1.0 - fwidth(bandF)*1.5, 0.0, 1.0));
+          float spec = path * bands * 1.7 + pow(max(dot(r, uSun), 0.0), 120.0) * 0.8;
+          float glow = pow(max(dot(r, uSun), 0.0), 28.0) * 0.45;
           float fres = pow(1.0 - max(dot(v, n), 0.0), 4.0);
           vec3 deep = vec3(0.08,0.19,0.29);
           vec3 skyR = vec3(0.85,0.40,0.26);
@@ -4330,10 +4346,10 @@ void main() {
           float ring = smoothstep(0.04,0.0,abs(r-w)) * (1.0-w);
           float core = smoothstep(0.12,0.0,r);
           float a = (ring*0.9 + core) * uReveal;
-          gl_FragColor = vec4(vec3(1.0,0.8,0.5)*a*1.4, a); }`});this.ring=new Pn(new rr(1.6,1.6).rotateX(-Math.PI/2),u),this.ring.position.y=.02,this.marker.add(this.beam,this.ring),this.marker.position.copy(this.bo),this.scene.add(this.marker);let d=this.mobile?260:600,f=new Float32Array(d*3),p=new Float32Array(d);for(let e=0;e<d;e++)f[e*3]=this.bo.x+(Math.random()-.5)*6,f[e*3+1]=this.bo.y+Math.random()*1.6,f[e*3+2]=this.bo.z+(Math.random()-.5)*6,p[e]=Math.random();let m=new un;m.setAttribute(`position`,new Jt(f,3)),m.setAttribute(`aSeed`,new Jt(p,1));let h=new pr({uniforms:{...this.uniforms,uPx:{value:this.renderer.getPixelRatio()}},transparent:!0,depthWrite:!1,blending:2,vertexShader:`uniform float uTime; uniform float uPx; attribute float aSeed; varying float vA;
+          gl_FragColor = vec4(vec3(1.0,0.8,0.5)*a*1.4, a); }`});this.ring=new Pn(new rr(1.6,1.6).rotateX(-Math.PI/2),u),this.ring.position.y=.02,this.marker.add(this.beam,this.ring),this.marker.position.copy(this.bo),this.scene.add(this.marker);let d=this.mobile?160:340,f=new Float32Array(d*3),p=new Float32Array(d);for(let e=0;e<d;e++)f[e*3]=this.bo.x+(Math.random()-.5)*6,f[e*3+1]=this.bo.y+Math.random()*1.6,f[e*3+2]=this.bo.z+(Math.random()-.5)*6,p[e]=Math.random();let m=new un;m.setAttribute(`position`,new Jt(f,3)),m.setAttribute(`aSeed`,new Jt(p,1));let h=new pr({uniforms:{...this.uniforms,uPx:{value:this.renderer.getPixelRatio()}},transparent:!0,depthWrite:!1,blending:2,vertexShader:`uniform float uTime; uniform float uPx; attribute float aSeed; varying float vA;
         void main(){ vec3 p = position;
-          p.x += sin(uTime*0.3 + aSeed*30.0)*0.12; p.y += sin(uTime*0.5 + aSeed*12.0)*0.05; p.z += cos(uTime*0.27 + aSeed*20.0)*0.12;
+          p.x += sin(uTime*0.12 + aSeed*30.0)*0.12; p.y += sin(uTime*0.18 + aSeed*12.0)*0.05; p.z += cos(uTime*0.1 + aSeed*20.0)*0.12;
           vec4 mv = modelViewMatrix*vec4(p,1.0);
           gl_PointSize = (2.0 + aSeed*3.5) * uPx * (3.0 / -mv.z);
-          vA = 0.35 + 0.65*abs(sin(uTime*0.8 + aSeed*40.0));
-          gl_Position = projectionMatrix*mv; }`,fragmentShader:`varying float vA; void main(){ float d = length(gl_PointCoord-0.5); float a = smoothstep(0.5,0.0,d)*vA; gl_FragColor = vec4(vec3(1.0,0.82,0.55)*a, a); }`});this.motes=new Yn(m,h),this.scene.add(this.motes)}cameraAt(e,t){let n=Ms(e),r=this.bo,i=new W(r.x+3,r.y+1.05,r.z+.7),a=new W(r.x-14,r.y-.35,r.z-1),o=new W(r.x+13.5,r.y+13.5,r.z+15.5),s=new W(r.x+.6,.1,r.z-2),c=new W().lerpVectors(i,o,.5).add(new W(2.5,1.5,-1)),l=new W().lerpVectors(i,c,n),u=new W().lerpVectors(c,o,n);t.pos.lerpVectors(l,u,n),t.look.lerpVectors(a,s,js(n**.8))}tmp={pos:new W,look:new W};frame=()=>{this.running&&(this.raf=requestAnimationFrame(this.frame),this.render())};render(){if(!this.ready)return;let e=this.clock.getElapsedTime();this.uniforms.uTime.value=e,this.uniforms.uReveal.value=js((this.progress-.35)/.4)*.9+.1,this.pointerS.lerp(this.pointer,.04),this.cameraAt(this.progress,this.tmp);let t=(1-this.progress)*.04;this.camera.position.copy(this.tmp.pos),this.camera.position.x+=this.pointerS.x*.18*(1+this.progress*2),this.camera.position.y+=this.pointerS.y*.08+Math.sin(e*.4)*t,this.camera.lookAt(this.tmp.look);let n=1+this.progress*2.2;this.marker.scale.setScalar(n),this.renderer.render(this.scene,this.camera),this.onFrame?.(this)}project(e,t,n){let r=e.clone().project(this.camera);return{x:(r.x*.5+.5)*t,y:(-r.y*.5+.5)*n,visible:r.z<1&&r.z>-1}}resize(){let e=this.canvas.clientWidth||window.innerWidth,t=this.canvas.clientHeight||window.innerHeight;this.renderer.setSize(e,t,!1),this.camera.aspect=e/t,this.camera.fov=e/t<.8?62:42,this.camera.updateProjectionMatrix()}start(){this.running||(this.running=!0,this.clock.start(),this.frame())}stop(){this.running=!1,cancelAnimationFrame(this.raf)}dispose(){this.stop(),this.renderer.dispose()}};export{Ns as CarmelScene,As as PLACES};
+          vA = 0.28 + 0.3*aSeed;
+          gl_Position = projectionMatrix*mv; }`,fragmentShader:`varying float vA; void main(){ float d = length(gl_PointCoord-0.5); float a = smoothstep(0.5,0.0,d)*vA; gl_FragColor = vec4(vec3(1.0,0.82,0.55)*a, a); }`});this.motes=new Yn(m,h),this.scene.add(this.motes)}cameraAt(e,t){let n=Ms(e),r=this.bo,i=new W(r.x+3,r.y+1.05,r.z+.7),a=new W(r.x-14,r.y-.35,r.z-1),o=new W(r.x+13.5,r.y+13.5,r.z+15.5),s=new W(r.x+.6,.1,r.z-2),c=new W().lerpVectors(i,o,.5).add(new W(2.5,1.5,-1)),l=new W().lerpVectors(i,c,n),u=new W().lerpVectors(c,o,n);t.pos.lerpVectors(l,u,n),t.look.lerpVectors(a,s,js(n**.8))}tmp={pos:new W,look:new W};frame=()=>{this.running&&(this.raf=requestAnimationFrame(this.frame),this.render())};render(){if(!this.ready)return;let e=this.clock.getElapsedTime();this.uniforms.uTime.value=e,this.uniforms.uReveal.value=js((this.progress-.35)/.4)*.9+.1,this.pointerS.lerp(this.pointer,.04),this.cameraAt(this.progress,this.tmp),this.camera.position.copy(this.tmp.pos),this.camera.position.x+=this.pointerS.x*.18*(1+this.progress*2),this.camera.position.y+=this.pointerS.y*.08,this.camera.lookAt(this.tmp.look);let t=1+this.progress*2.2;this.marker.scale.setScalar(t),this.renderer.render(this.scene,this.camera),this.onFrame?.(this)}project(e,t,n){let r=e.clone().project(this.camera);return{x:(r.x*.5+.5)*t,y:(-r.y*.5+.5)*n,visible:r.z<1&&r.z>-1}}resize(){let e=this.canvas.clientWidth||window.innerWidth,t=this.canvas.clientHeight||window.innerHeight;this.renderer.setSize(e,t,!1),this.camera.aspect=e/t,this.camera.fov=e/t<.8?62:42,this.camera.updateProjectionMatrix()}start(){this.running||(this.running=!0,this.clock.start(),this.frame())}stop(){this.running=!1,cancelAnimationFrame(this.raf)}dispose(){this.stop(),this.renderer.dispose()}};export{Ns as CarmelScene,As as PLACES};
